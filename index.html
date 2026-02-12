@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>3D Ball Balance Game</title>
+<style>
+body { margin: 0; overflow: hidden; background: black; }
+#score {
+    position: absolute;
+    top: 15px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: white;
+    font-size: 22px;
+    font-family: Arial;
+}
+#restartBtn {
+    position: absolute;
+    top: 50px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 20px;
+    font-size: 18px;
+    display: none;
+    cursor: pointer;
+}
+#gameOver {
+    position: absolute;
+    top: 90px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #fff;
+    font-size: 24px;
+    font-family: Arial;
+    display: none;
+}
+</style>
+</head>
+<body>
+
+<div id="score">Score: 0</div>
+<button id="restartBtn">Restart</button>
+<div id="gameOver"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+
+let camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+let renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Lights
+let light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(10, 15, 10);
+scene.add(light);
+scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+// Ball
+let ball = new THREE.Mesh(
+    new THREE.SphereGeometry(0.5, 32, 32),
+    new THREE.MeshStandardMaterial({ color: 0xff6600 })
+);
+ball.position.y = 2;
+scene.add(ball);
+
+// Game variables
+let path = [], coins = [], obstacles = [], trees = [];
+let score = 0;
+let gravity = -0.01, velocityY = 0, speed = 0.12;
+let isGameOver = false;
+
+let lastX = 0, lastZ = 0;
+
+// Generate World
+function generateWorld() {
+    lastX = 0; lastZ = 0;
+
+    for (let i = 0; i < 50; i++) {
+        let width = (Math.random() < 0.3) ? 1.5 : 3;
+
+        let platform = new THREE.Mesh(
+            new THREE.BoxGeometry(width, 0.5, 4),
+            new THREE.MeshStandardMaterial({ color: 0x4444ff })
+        );
+
+        lastX += (Math.random() - 0.5) * 2.5;
+        lastZ -= 5;
+        platform.position.set(lastX, 0, lastZ);
+        scene.add(platform);
+        path.push({ mesh: platform, width });
+
+        // Coin
+        let coin = new THREE.Mesh(
+            new THREE.TorusGeometry(0.4, 0.15, 16, 100),
+            new THREE.MeshStandardMaterial({ color: 0xffd700 })
+        );
+        coin.position.set(lastX, 1.2, lastZ);
+        scene.add(coin);
+        coins.push(coin);
+
+        // Obstacle
+        if (Math.random() < 0.4) {
+            let obstacle = new THREE.Mesh(
+                new THREE.BoxGeometry(0.7, 1, 0.7),
+                new THREE.MeshStandardMaterial({ color: 0xff0000 })
+            );
+            obstacle.position.set(lastX + (Math.random()-0.5)*width, 0.75, lastZ);
+            scene.add(obstacle);
+            obstacles.push(obstacle);
+        }
+
+        // Trees (left & right)
+        for (let side of [-1, 1]) {
+            let trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.2, 0.2, 2),
+                new THREE.MeshStandardMaterial({ color: 0x8b4513 })
+            );
+            let leaves = new THREE.Mesh(
+                new THREE.SphereGeometry(0.8, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0x228b22 })
+            );
+
+            trunk.position.set(lastX + side * 5, 1, lastZ);
+            leaves.position.set(lastX + side * 5, 2.5, lastZ);
+
+            scene.add(trunk);
+            scene.add(leaves);
+            trees.push(trunk, leaves);
+        }
+    }
+}
+
+generateWorld();
+
+// Controls
+let keys = {};
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+camera.position.set(0, 5, 8);
+
+const restartBtn = document.getElementById("restartBtn");
+const gameOverText = document.getElementById("gameOver");
+
+function resetGame() {
+    ball.position.set(0, 2, 0);
+    velocityY = 0;
+    score = 0;
+    document.getElementById("score").innerText = "Score: 0";
+
+    [...path.map(p=>p.mesh), ...coins, ...obstacles, ...trees].forEach(o => scene.remove(o));
+    path = []; coins = []; obstacles = []; trees = [];
+
+    generateWorld();
+
+    isGameOver = false;
+    restartBtn.style.display = "none";
+    gameOverText.style.display = "none";
+}
+
+restartBtn.onclick = resetGame;
+
+// Game Loop
+function animate() {
+    requestAnimationFrame(animate);
+
+    if (isGameOver) {
+        renderer.render(scene, camera);
+        return;
+    }
+
+    if (keys["ArrowLeft"]) ball.position.x -= speed;
+    if (keys["ArrowRight"]) ball.position.x += speed;
+    ball.position.z -= speed;
+
+    velocityY += gravity;
+    ball.position.y += velocityY;
+
+    let onPlatform = false;
+    for (let p of path) {
+        let half = p.width / 2;
+        let pl = p.mesh.position;
+
+        if (
+            ball.position.x > pl.x - half &&
+            ball.position.x < pl.x + half &&
+            ball.position.z > pl.z - 2 &&
+            ball.position.z < pl.z + 2 &&
+            ball.position.y <= 1
+        ) {
+            ball.position.y = 1;
+            velocityY = 0;
+            onPlatform = true;
+        }
+    }
+
+    if (!onPlatform && ball.position.y < -5) {
+        isGameOver = true;
+        gameOverText.innerText = "You Fell! Score: " + score;
+        gameOverText.style.display = "block";
+        restartBtn.style.display = "block";
+    }
+
+    for (let i = coins.length - 1; i >= 0; i--) {
+        if (ball.position.distanceTo(coins[i].position) < 1) {
+            scene.remove(coins[i]);
+            coins.splice(i, 1);
+            score++;
+            document.getElementById("score").innerText = "Score: " + score;
+        }
+    }
+
+    for (let obs of obstacles) {
+        if (ball.position.distanceTo(obs.position) < 0.8) {
+            isGameOver = true;
+            gameOverText.innerText = "Hit Obstacle! Score: " + score;
+            gameOverText.style.display = "block";
+            restartBtn.style.display = "block";
+        }
+    }
+
+    camera.position.x = ball.position.x;
+    camera.position.z = ball.position.z + 8;
+    camera.lookAt(ball.position);
+
+    renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
