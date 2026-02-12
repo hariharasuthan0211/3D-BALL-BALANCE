@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Archery Game</title>
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(to bottom, #87CEEB 60%, #4CAF50 60%);
+}
+
+canvas {
+  display: block;
+}
+
+#ui {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  color: white;
+  font-size: 18px;
+}
+
+#restartBtn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 8px 15px;
+  font-size: 16px;
+  cursor: pointer;
+  display: none;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+  Score: <span id="score">0</span><br>
+  Level: <span id="level">1</span><br>
+  Arrows Left: <span id="arrows">10</span>
+</div>
+
+<button id="restartBtn" onclick="restartGame()">Restart Game</button>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let score = 0;
+let level = 1;
+let arrowsLeft = 10;
+let gameOver = false;
+
+let target = {
+  x: canvas.width - 200,
+  y: canvas.height / 2,
+  radius: 40,
+  speed: 2,
+  direction: 1
+};
+
+let arrow = {
+  x: 100,
+  y: canvas.height / 2,
+  width: 60,
+  height: 5,
+  speed: 10,
+  shooting: false
+};
+
+function drawBackground() {
+  // Sun
+  ctx.beginPath();
+  ctx.arc(canvas.width - 100, 100, 50, 0, Math.PI * 2);
+  ctx.fillStyle = "yellow";
+  ctx.fill();
+
+  // Trees
+  for (let i = 0; i < canvas.width; i += 200) {
+    ctx.fillStyle = "brown";
+    ctx.fillRect(i + 50, canvas.height - 150, 20, 80);
+
+    ctx.beginPath();
+    ctx.arc(i + 60, canvas.height - 170, 50, 0, Math.PI * 2);
+    ctx.fillStyle = "green";
+    ctx.fill();
+  }
+}
+
+function drawTarget() {
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, target.radius, 0, Math.PI * 2);
+  ctx.fillStyle = "red";
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, target.radius * 0.6, 0, Math.PI * 2);
+  ctx.fillStyle = "white";
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, target.radius * 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = "blue";
+  ctx.fill();
+}
+
+function drawArrow() {
+  ctx.fillStyle = "black";
+  ctx.fillRect(arrow.x, arrow.y, arrow.width, arrow.height);
+}
+
+function update() {
+  if (gameOver) return;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  drawBackground();
+
+  // Move target
+  target.y += target.speed * target.direction;
+  if (target.y > canvas.height - 100 || target.y < 100) {
+    target.direction *= -1;
+  }
+
+  drawTarget();
+
+  // Move arrow
+  if (arrow.shooting) {
+    arrow.x += arrow.speed;
+
+    let dx = arrow.x + arrow.width - target.x;
+    let dy = arrow.y - target.y;
+    let distance = Math.sqrt(dx * dx + dy * dy);
+
+    if (distance < target.radius) {
+      score++;
+      arrowsLeft++;
+      levelUp();
+      resetArrow();
+    }
+
+    if (arrow.x > canvas.width) {
+      arrowsLeft--;
+      resetArrow();
+    }
+  }
+
+  drawArrow();
+
+  document.getElementById("score").textContent = score;
+  document.getElementById("level").textContent = level;
+  document.getElementById("arrows").textContent = arrowsLeft;
+
+  if (arrowsLeft <= 0) {
+    endGame();
+  }
+
+  requestAnimationFrame(update);
+}
+
+function shootArrow(event) {
+  if (arrow.shooting || gameOver) return;
+  arrow.y = event.clientY;
+  arrow.shooting = true;
+}
+
+function resetArrow() {
+  arrow.x = 100;
+  arrow.shooting = false;
+}
+
+function levelUp() {
+  if (score % 3 === 0) {
+    level++;
+    target.speed += 0.5;
+    if (target.radius > 15) {
+      target.radius -= 3;
+    }
+  }
+}
+
+function endGame() {
+  gameOver = true;
+  document.getElementById("restartBtn").style.display = "block";
+}
+
+function restartGame() {
+  score = 0;
+  level = 1;
+  arrowsLeft = 10;
+  target.speed = 2;
+  target.radius = 40;
+  gameOver = false;
+  document.getElementById("restartBtn").style.display = "none";
+  resetArrow();
+  update();
+}
+
+canvas.addEventListener("click", shootArrow);
+
+update();
+</script>
+
+</body>
+</html>
